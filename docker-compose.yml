@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "8001:8000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-dev-shared-secret-change-in-prod}
+      AUTH_DB_URL: sqlite:///./data/auth.db
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    volumes:
+      - auth_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8003:8000"
+    environment:
+      NOTIF_DB_URL: sqlite:///./data/notifications.db
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    volumes:
+      - notif_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  ticket-service:
+    build: ./ticket-service
+    ports:
+      - "8002:8000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-dev-shared-secret-change-in-prod}
+      TICKET_DB_URL: sqlite:///./data/tickets.db
+      NOTIFICATION_URL: http://notification-service:8000
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    volumes:
+      - ticket_data:/app/data
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  auth_data:
+  ticket_data:
+  notif_data:

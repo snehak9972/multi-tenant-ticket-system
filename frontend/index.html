@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ticket System — Demo UI</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #262b36; --text: #e7e9ee;
+    --muted: #8a90a2; --accent: #5b8cff; --danger: #ff5b6e; --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  header { padding: 20px 28px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .status-ok { background: var(--ok); }
+  .status-bad { background: var(--danger); }
+  #health-bar { font-size: 12px; color: var(--muted); display: flex; gap: 16px; }
+
+  main { max-width: 1000px; margin: 0 auto; padding: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 14px; }
+
+  input, select, textarea, button {
+    background: #0d0f14; border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: inherit;
+  }
+  input, select, textarea { width: 100%; margin-bottom: 8px; }
+  textarea { resize: vertical; min-height: 60px; }
+  button {
+    cursor: pointer; background: var(--accent); border-color: var(--accent); color: white;
+    font-weight: 600; transition: opacity .15s;
+  }
+  button:hover { opacity: .88; }
+  button.secondary { background: transparent; color: var(--text); }
+  button.danger { background: var(--danger); border-color: var(--danger); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+
+  #auth-panel.logged-in #login-form { display: none; }
+  #auth-panel:not(.logged-in) #user-info { display: none; }
+  #user-info { display: flex; align-items: center; justify-content: space-between; }
+  #user-info .who { font-size: 13px; color: var(--muted); }
+
+  .filters { display: flex; gap: 8px; margin-bottom: 14px; }
+  .filters input, .filters select { margin-bottom: 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+  tr:hover { background: #1c202a; cursor: pointer; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .badge-open { background: #2a3a5c; color: #7ea6ff; }
+  .badge-in_progress { background: #4a3a1f; color: #ffc16b; }
+  .badge-resolved { background: #1f4a30; color: #4be089; }
+  .badge-closed { background: #333; color: #999; }
+  .badge-critical { background: #4a1f26; color: #ff8090; }
+  .badge-high { background: #4a301f; color: #ffab6b; }
+  .badge-medium { background: #2a3a5c; color: #7ea6ff; }
+  .badge-low { background: #2b2f38; color: #aab; }
+
+  #ticket-detail { display: none; }
+  #ticket-detail.open { display: block; }
+  .comment { padding: 10px; background: #0d0f14; border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+  .comment .meta { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+
+  #toast { position: fixed; bottom: 20px; right: 20px; background: var(--panel); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; }
+  #toast.show { display: block; }
+  #toast.err { border-color: var(--danger); color: var(--danger); }
+
+  .empty { color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎫 Ticket System</h1>
+  <div id="health-bar">
+    <span id="h-auth"><span class="status-dot"></span>auth</span>
+    <span id="h-ticket"><span class="status-dot"></span>ticket</span>
+    <span id="h-notif"><span class="status-dot"></span>notification</span>
+  </div>
+</header>
+
+<main>
+
+  <div class="card">
+    <h2>Backend endpoints</h2>
+    <div class="row">
+      <div><label>Auth service</label><input id="cfg-auth" value="http://localhost:8001"></div>
+      <div><label>Ticket service</label><input id="cfg-ticket" value="http://localhost:8002"></div>
+      <div><label>Notification service</label><input id="cfg-notif" value="http://localhost:8003"></div>
+    </div>
+    <button class="secondary" onclick="checkHealth()">Re-check health</button>
+  </div>
+
+  <div class="card" id="auth-panel">
+    <h2>Account</h2>
+    <div id="login-form">
+      <div class="row">
+        <div><label>Tenant</label><input id="tenant-name" value="acme-corp"></div>
+        <div><label>Email</label><input id="email" value="admin@acme.com"></div>
+        <div><label>Password</label><input id="password" type="password" value="secret123"></div>
+      </div>
+      <div class="row">
+        <button onclick="login()">Log in</button>
+        <button class="secondary" onclick="register()">Register new tenant/user</button>
+      </div>
+    </div>
+    <div id="user-info">
+      <span class="who">Logged in as <b id="who-email"></b> (<span id="who-role"></span>) — tenant <span id="who-tenant"></span></span>
+      <button class="secondary" onclick="logout()">Log out</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>New ticket</h2>
+    <div class="row">
+      <input id="new-title" placeholder="Title">
+      <select id="new-priority">
+        <option value="low">Low</option>
+        <option value="medium" selected>Medium</option>
+        <option value="high">High</option>
+        <option value="critical">Critical</option>
+      </select>
+    </div>
+    <textarea id="new-description" placeholder="Description (optional)"></textarea>
+    <input id="new-assignee" placeholder="Assignee email (optional)">
+    <button onclick="createTicket()">Create ticket</button>
+  </div>
+
+  <div class="card">
+    <h2>Tickets</h2>
+    <div class="filters">
+      <input id="filter-search" placeholder="Search title / description..." oninput="debouncedLoad()">
+      <select id="filter-status" onchange="loadTickets()">
+        <option value="">Any status</option>
+        <option value="open">Open</option>
+        <option value="in_progress">In progress</option>
+        <option value="resolved">Resolved</option>
+        <option value="closed">Closed</option>
+      </select>
+      <select id="filter-priority" onchange="loadTickets()">
+        <option value="">Any priority</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="critical">Critical</option>
+      </select>
+    </div>
+    <table id="ticket-table">
+      <thead><tr><th>Title</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Created</th></tr></thead>
+      <tbody id="ticket-rows"></tbody>
+    </table>
+    <div id="ticket-empty" class="empty" style="display:none">No tickets yet — create one above.</div>
+    <div id="pagination" style="margin-top:10px; font-size:12px; color:var(--muted)"></div>
+  </div>
+
+  <div class="card" id="ticket-detail">
+    <h2>Ticket detail</h2>
+    <div id="detail-body"></div>
+    <div class="row" style="margin-top:10px">
+      <select id="detail-status-select">
+        <option value="open">Open</option>
+        <option value="in_progress">In progress</option>
+        <option value="resolved">Resolved</option>
+        <option value="closed">Closed</option>
+      </select>
+      <button onclick="updateStatus()">Update status</button>
+      <button class="danger" onclick="deleteTicket()">Delete</button>
+    </div>
+    <h2 style="margin-top:20px">Comments</h2>
+    <div id="comments"></div>
+    <div class="row">
+      <input id="new-comment" placeholder="Add a comment...">
+      <button onclick="addComment()" style="flex:0 0 auto">Post</button>
+    </div>
+  </div>
+
+</main>
+
+<div id="toast"></div>
+
+<script>
+let state = { access: null, refresh: null, tenantId: null, role: null, email: null, currentTicketId: null };
+
+function urls() {
+  return {
+    auth: document.getElementById('cfg-auth').value.replace(/\/$/, ''),
+    ticket: document.getElementById('cfg-ticket').value.replace(/\/$/, ''),
+    notif: document.getElementById('cfg-notif').value.replace(/\/$/, ''),
+  };
+}
+
+function toast(msg, isErr) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  setTimeout(() => t.className = '', 3000);
+}
+
+async function api(url, opts = {}) {
+  opts.headers = opts.headers || {};
+  if (opts.body) opts.headers['Content-Type'] = 'application/json';
+  if (state.access) opts.headers['Authorization'] = 'Bearer ' + state.access;
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || detail; } catch (e) {}
+    throw new Error(detail);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function checkHealth() {
+  const u = urls();
+  for (const [key, base] of [['h-auth', u.auth], ['h-ticket', u.ticket], ['h-notif', u.notif]]) {
+    const el = document.getElementById(key);
+    const dot = el.querySelector('.status-dot');
+    try {
+      const r = await fetch(base + '/health');
+      const body = await r.json();
+      dot.className = 'status-dot ' + (r.ok && body.db ? 'status-ok' : 'status-bad');
+    } catch (e) {
+      dot.className = 'status-dot status-bad';
+    }
+  }
+}
+
+async function register() {
+  const u = urls();
+  try {
+    const body = await api(u.auth + '/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        tenant_name: document.getElementById('tenant-name').value,
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value,
+        role: 'admin',
+      }),
+    });
+    onAuthSuccess(body);
+    toast('Registered and logged in');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function login() {
+  const u = urls();
+  try {
+    const body = await api(u.auth + '/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        tenant_name: document.getElementById('tenant-name').value,
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value,
+      }),
+    });
+    onAuthSuccess(body);
+    toast('Logged in');
+  } catch (e) { toast(e.message, true); }
+}
+
+function onAuthSuccess(body) {
+  state.access = body.access_token;
+  state.refresh = body.refresh_token;
+  state.tenantId = body.tenant_id;
+  state.role = body.role;
+  state.email = document.getElementById('email').value;
+
+  document.getElementById('auth-panel').classList.add('logged-in');
+  document.getElementById('who-email').textContent = state.email;
+  document.getElementById('who-role').textContent = state.role;
+  document.getElementById('who-tenant').textContent = state.tenantId;
+  loadTickets();
+}
+
+async function logout() {
+  const u = urls();
+  try {
+    await api(u.auth + '/logout', { method: 'POST', body: JSON.stringify({ refresh_token: state.refresh }) });
+  } catch (e) {}
+  state = { access: null, refresh: null, tenantId: null, role: null, email: null, currentTicketId: null };
+  document.getElementById('auth-panel').classList.remove('logged-in');
+  document.getElementById('ticket-rows').innerHTML = '';
+  document.getElementById('ticket-detail').classList.remove('open');
+  toast('Logged out');
+}
+
+async function createTicket() {
+  if (!state.access) return toast('Log in first', true);
+  const u = urls();
+  const title = document.getElementById('new-title').value.trim();
+  if (!title) return toast('Title required', true);
+  try {
+    await api(u.ticket + '/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        description: document.getElementById('new-description').value,
+        priority: document.getElementById('new-priority').value,
+        assignee_email: document.getElementById('new-assignee').value || null,
+      }),
+    });
+    document.getElementById('new-title').value = '';
+    document.getElementById('new-description').value = '';
+    document.getElementById('new-assignee').value = '';
+    toast('Ticket created');
+    loadTickets();
+  } catch (e) { toast(e.message, true); }
+}
+
+let debounceTimer;
+function debouncedLoad() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(loadTickets, 300);
+}
+
+async function loadTickets() {
+  if (!state.access) return;
+  const u = urls();
+  const params = new URLSearchParams();
+  const search = document.getElementById('filter-search').value.trim();
+  const status = document.getElementById('filter-status').value;
+  const priority = document.getElementById('filter-priority').value;
+  if (search) params.set('search', search);
+  if (status) params.set('status', status);
+  if (priority) params.set('priority', priority);
+
+  try {
+    const data = await api(u.ticket + '/tickets?' + params.toString());
+    const rows = document.getElementById('ticket-rows');
+    rows.innerHTML = '';
+    document.getElementById('ticket-empty').style.display = data.items.length ? 'none' : 'block';
+    data.items.forEach(t => {
+      const tr = document.createElement('tr');
+      tr.onclick = () => openTicket(t.id);
+      tr.innerHTML = `
+        <td>${escapeHtml(t.title)}</td>
+        <td><span class="badge badge-${t.status}">${t.status}</span></td>
+        <td><span class="badge badge-${t.priority}">${t.priority}</span></td>
+        <td>${t.assignee_email ? escapeHtml(t.assignee_email) : '<span style="color:var(--muted)">—</span>'}</td>
+        <td style="color:var(--muted)">${new Date(t.created_at).toLocaleString()}</td>
+      `;
+      rows.appendChild(tr);
+    });
+    document.getElementById('pagination').textContent =
+      `${data.total} ticket${data.total === 1 ? '' : 's'} · page ${data.page} of ${data.total_pages || 1}`;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function openTicket(id) {
+  const u = urls();
+  try {
+    const t = await api(u.ticket + '/tickets/' + id);
+    state.currentTicketId = id;
+    document.getElementById('detail-body').innerHTML = `
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">${escapeHtml(t.title)}</div>
+      <div style="color:var(--muted);font-size:13px;margin-bottom:10px">${escapeHtml(t.description || 'No description')}</div>
+      <span class="badge badge-${t.status}">${t.status}</span>
+      <span class="badge badge-${t.priority}">${t.priority}</span>
+      ${t.assignee_email ? `<span style="margin-left:8px;color:var(--muted);font-size:12px">assigned to ${escapeHtml(t.assignee_email)}</span>` : ''}
+    `;
+    document.getElementById('detail-status-select').value = t.status;
+    document.getElementById('ticket-detail').classList.add('open');
+    loadComments(id);
+    document.getElementById('ticket-detail').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { toast(e.message, true); }
+}
+
+async function updateStatus() {
+  const u = urls();
+  const status = document.getElementById('detail-status-select').value;
+  try {
+    await api(u.ticket + '/tickets/' + state.currentTicketId, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    toast('Status updated');
+    openTicket(state.currentTicketId);
+    loadTickets();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function deleteTicket() {
+  if (!confirm('Delete this ticket?')) return;
+  const u = urls();
+  try {
+    await api(u.ticket + '/tickets/' + state.currentTicketId, { method: 'DELETE' });
+    document.getElementById('ticket-detail').classList.remove('open');
+    toast('Ticket deleted');
+    loadTickets();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadComments(ticketId) {
+  const u = urls();
+  try {
+    const comments = await api(u.ticket + '/tickets/' + ticketId + '/comments');
+    const el = document.getElementById('comments');
+    el.innerHTML = comments.length ? '' : '<div class="empty">No comments yet.</div>';
+    comments.forEach(c => {
+      const div = document.createElement('div');
+      div.className = 'comment';
+      div.innerHTML = `<div class="meta">user #${c.author_id} · ${new Date(c.created_at).toLocaleString()}</div>${escapeHtml(c.body)}`;
+      el.appendChild(div);
+    });
+  } catch (e) { toast(e.message, true); }
+}
+
+async function addComment() {
+  const u = urls();
+  const body = document.getElementById('new-comment').value.trim();
+  if (!body) return;
+  try {
+    await api(u.ticket + '/tickets/' + state.currentTicketId + '/comments', {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    });
+    document.getElementById('new-comment').value = '';
+    loadComments(state.currentTicketId);
+  } catch (e) { toast(e.message, true); }
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : s;
+  return d.innerHTML;
+}
+
+checkHealth();
+setInterval(checkHealth, 15000);
+</script>
+
+</body>
+</html>
